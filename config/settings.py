@@ -9,6 +9,18 @@ def get_organization_id() -> int:
     return int(os.getenv("ORGANIZATION_ID", "1"))
 
 
+def get_database_url() -> str:
+    """Return PostgreSQL or SQLite database URL for the selected environment."""
+    url = os.getenv("DATABASE_URL", "").strip()
+    if url:
+        if url.startswith("postgres://"):
+            url = url.replace("postgres://", "postgresql+psycopg://", 1)
+        elif url.startswith("postgresql://") and "+psycopg" not in url:
+            url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+        return url
+    return ""
+
+
 def get_database_path() -> Path:
     """Resolve the SQLite path for local development.
 

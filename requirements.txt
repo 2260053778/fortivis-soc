@@ -4,3 +4,5 @@ plotly
 fastapi
 uvicorn[standard]
 httpx
+sqlalchemy>=2.0
+psycopg[binary]

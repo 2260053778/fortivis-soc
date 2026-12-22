@@ -6,7 +6,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from config.settings import get_api_key, get_database_path
+from config.settings import get_api_key, get_database_path, get_database_url
 
 DB = get_database_path()
 DB.parent.mkdir(parents=True, exist_ok=True)
@@ -115,6 +115,43 @@ def column_exists(cur, table: str, column: str) -> bool:
 
 
 def main():
+    if get_database_url():
+        from db.database import SessionLocal, init_database
+        from db.models import ApiKey, Organization
+
+        init_database()
+        db = SessionLocal()
+        try:
+            organization = db.get(Organization, 1)
+            if organization is None:
+                organization = Organization(
+                    id=1,
+                    name="Default Organization",
+                    slug="default",
+                    plan="free",
+                    status="active",
+                )
+                db.add(organization)
+                db.flush()
+
+            api_key = get_api_key()
+            key_hash = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+            existing = db.query(ApiKey).filter(ApiKey.key_hash == key_hash).first()
+            if existing is None:
+                db.add(ApiKey(
+                    organization_id=1,
+                    key_prefix=api_key[:8],
+                    key_hash=key_hash,
+                    name="Development API Key",
+                    role="admin",
+                    status="active",
+                ))
+            db.commit()
+        finally:
+            db.close()
+        print("✅ Database initialized with PostgreSQL")
+        return
+
     conn = sqlite3.connect(DB)
     conn.executescript(schema)
     cur = conn.cursor()
