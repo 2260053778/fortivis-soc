@@ -26,9 +26,12 @@ def get_database_path() -> Path:
 
 def get_api_base_url() -> str:
     """Return the API base URL for dashboard integration."""
-    return os.getenv("FORTIVIS_API_URL", "").rstrip("/")
+    return os.getenv(
+        "FORTIVIS_API_URL",
+        "https://fortivis-soc-api-ag0b.onrender.com",
+    ).rstrip("/")
 
 
 def get_api_key() -> str:
     """Development API bearer key. Production keys should come from a secret manager."""
-    return os.getenv("FORTIVIS_API_KEY", "fortivis-dev-key")
+    return os.getenv("FORTIVIS_API_KEY", "fortivis-deploy-key")
