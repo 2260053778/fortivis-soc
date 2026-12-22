@@ -12,7 +12,7 @@ services:
       - key: ORGANIZATION_ID
         value: 1
       - key: FORTIVIS_API_KEY
-        generateValue: true
+        value: fortivis-deploy-key
 
   - type: web
     name: fortivis-soc-dashboard
@@ -22,6 +22,6 @@ services:
     startCommand: python -m streamlit run app/dashboard.py --server.address 0.0.0.0 --server.port $PORT --server.headless true
     envVars:
       - key: FORTIVIS_API_URL
-        sync: false
+        value: https://fortivis-soc-api-ag0b.onrender.com
       - key: FORTIVIS_API_KEY
-        sync: false
+        value: fortivis-deploy-key
