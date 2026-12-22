@@ -17,6 +17,30 @@ DB = get_database_path()
 app = FastAPI(title="Fortivis SOC API", version="0.2.0")
 
 
+@app.on_event("startup")
+def startup_seed_demo_data():
+    conn = sqlite3.connect(DB)
+    conn.execute("""
+        INSERT OR IGNORE INTO organizations (id, name, slug, plan, status)
+        VALUES (1, 'Default Organization', 'default', 'free', 'active')
+    """)
+    count = conn.execute("SELECT count(*) FROM alerts WHERE organization_id=1").fetchone()[0]
+    if count == 0:
+        conn.executemany("""
+            INSERT INTO alerts
+              (organization_id, timestamp, source, severity, title, description,
+               correlated, mitre_technique, mitre_tactic, risk_score)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [
+            ("2026-12-22 09:10", "Suricata", "CRITICAL", "Malware Traffic", "Known malware C2 communication", 1, "T1071", "Command and Control", 100),
+            ("2026-12-22 09:15", "Zeek", "HIGH", "Suspicious DNS", "DNS query to suspicious domain", 0, "T1568", "Command and Control", 85),
+            ("2026-12-22 09:20", "osquery", "MEDIUM", "Suspicious Process", "PowerShell encoded command detected", 1, "T1059", "Execution", 70),
+            ("2026-12-22 09:30", "Firewall", "LOW", "Port Scan", "Multiple ports scanned from one source", 0, "", "", 20),
+        ])
+    conn.commit()
+    conn.close()
+
+
 class AlertCreate(BaseModel):
     timestamp: str
     source: str = Field(min_length=1)

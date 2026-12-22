@@ -70,10 +70,21 @@ if API_BASE_URL:
         alert_response = httpx.get(f"{API_BASE_URL}/api/v1/alerts", headers=headers, timeout=10)
         alert_response.raise_for_status()
         alerts = pd.DataFrame(alert_response.json()["items"])
+        alert_columns = [
+            "id", "timestamp", "source", "severity", "title", "description",
+            "mitre_technique", "mitre_tactic", "correlated", "risk_score",
+            "risk_factors", "incident_id",
+        ]
+        for column in alert_columns:
+            if column not in alerts.columns:
+                alerts[column] = "" if column in ("timestamp", "source", "severity", "title", "description", "mitre_technique", "mitre_tactic", "risk_factors") else 0
 
         incident_response = httpx.get(f"{API_BASE_URL}/api/v1/incidents", headers=headers, timeout=10)
         incident_response.raise_for_status()
         incidents = pd.DataFrame(incident_response.json()["items"])
+        for column in ("id", "created_at", "source", "mitre_tactic", "severity", "max_risk_score", "alert_count", "status"):
+            if column not in incidents.columns:
+                incidents[column] = "" if column not in ("id", "max_risk_score", "alert_count") else 0
 
         st.caption("Data source: FastAPI")
     except (httpx.HTTPError, KeyError) as exc:
