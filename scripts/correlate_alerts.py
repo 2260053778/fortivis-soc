@@ -1,4 +1,3 @@
-
 # scripts/correlate_alerts.py
 import json
 import sqlite3
@@ -6,11 +5,13 @@ from pathlib import Path
 from datetime import datetime, timedelta
 import sys
 
-# ✅ خَلّي الاستيراد يشتغل حتى لو فيه packages لاحقاً
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-DB_PATH = PROJECT_ROOT / "db" / "soc.db"
+from config.settings import get_database_path, get_organization_id
+
+DB_PATH = get_database_path()
+ORGANIZATION_ID = get_organization_id()
 
 WINDOW_MINUTES = 5          # نافذة الترابط
 CORR_SCORE_BONUS = 20       # زيادة على risk_score عند الترابط
@@ -68,8 +69,9 @@ def main():
                COALESCE(risk_factors,'') AS risk_factors,
                COALESCE(correlated,0) AS correlated
         FROM alerts
+        WHERE organization_id = ?
         ORDER BY timestamp ASC, id ASC
-    """).fetchall()
+    """, (ORGANIZATION_ID,)).fetchall()
 
     if not rows:
         print("ℹ️ No alerts found.")
@@ -139,8 +141,8 @@ def main():
             SELECT id, COALESCE(risk_score,0) AS risk_score,
                    COALESCE(risk_factors,'') AS risk_factors,
                    COALESCE(correlated,0) AS correlated
-            FROM alerts WHERE id=?
-        """, (alert_id,)).fetchone()
+            FROM alerts WHERE id=? AND organization_id=?
+        """, (alert_id, ORGANIZATION_ID)).fetchone()
 
         if not r:
             continue
@@ -159,8 +161,8 @@ def main():
             SET correlated = 1,
                 risk_score = ?,
                 risk_factors = ?
-            WHERE id = ?
-        """, (new_score, save_factors(factors), alert_id))
+            WHERE id = ? AND organization_id = ?
+        """, (new_score, save_factors(factors), alert_id, ORGANIZATION_ID))
 
         updated += 1
 

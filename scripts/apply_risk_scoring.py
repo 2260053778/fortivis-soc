@@ -1,15 +1,16 @@
-
 import sqlite3
 import json
-from pathlib import Path
-
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parents[1]))
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from config.settings import get_database_path, get_organization_id
 from core.risk_engine import calculate_risk
 
-DB = Path(__file__).resolve().parents[1] / "db" / "soc.db"
+DB = get_database_path()
+ORGANIZATION_ID = get_organization_id()
 
 def main():
     if not DB.exists():
@@ -26,7 +27,8 @@ def main():
                COALESCE(mitre_tactic, '') AS mitre_tactic,
                COALESCE(correlated, 0) AS correlated
         FROM alerts
-    """).fetchall()
+        WHERE organization_id = ?
+    """, (ORGANIZATION_ID,)).fetchall()
 
     updated = 0
     for r in rows:
@@ -48,8 +50,8 @@ def main():
             UPDATE alerts
             SET risk_score = ?,
                 risk_factors = ?
-            WHERE id = ?
-        """, (int(score), json.dumps(factors, ensure_ascii=False), alert["id"]))
+            WHERE id = ? AND organization_id = ?
+        """, (int(score), json.dumps(factors, ensure_ascii=False), alert["id"], ORGANIZATION_ID))
         updated += 1
 
     conn.commit()

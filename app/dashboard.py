@@ -1,65 +1,111 @@
-
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
+import httpx
 import pandas as pd
 import streamlit as st
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from config.settings import get_api_base_url, get_api_key, get_database_path, get_organization_id
+
+ORGANIZATION_ID = get_organization_id()
+API_BASE_URL = get_api_base_url()
 
 st.set_page_config(page_title="SOC Monitoring Dashboard", layout="wide")
 st.title("🛡️ SOC Monitoring Dashboard")
 
-DB = Path(__file__).resolve().parents[1] / "db" / "soc.db"
-if not DB.exists():
-    st.error(f"⚠️ soc.db not found in: {DB}")
-    st.stop()
+DB = get_database_path()
+conn = None
+cur = None
 
-conn = sqlite3.connect(DB)
+if not API_BASE_URL:
+    if not DB.exists():
+        st.error(f"⚠️ soc.db not found in: {DB}")
+        st.stop()
 
-cur = conn.cursor()
+    conn = sqlite3.connect(DB)
+    cur = conn.cursor()
 
-# Ensure incidents table exists
-cur.execute("""
-CREATE TABLE IF NOT EXISTS incidents (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  created_at TEXT DEFAULT (datetime('now')),
-  source TEXT,
-  mitre_tactic TEXT,
-  severity TEXT,
-  max_risk_score INTEGER,
-  alert_count INTEGER,
-  status TEXT DEFAULT 'open'
-)
-""")
+    organization = cur.execute(
+        "SELECT name, slug, plan FROM organizations WHERE id=?",
+        (ORGANIZATION_ID,),
+    ).fetchone()
+    if organization:
+        st.caption(f"Organization: {organization[0]} ({organization[1]}) · Plan: {organization[2]}")
+    else:
+        st.error("The configured organization does not exist.")
+        st.stop()
 
-# Ensure incident_id column exists on alerts (SQLite doesn't support IF NOT EXISTS for columns)
-try:
-    cur.execute("ALTER TABLE alerts ADD COLUMN incident_id INTEGER")
-except Exception:
-    pass
+    # Ensure incidents table exists
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS incidents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      organization_id INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now')),
+      source TEXT,
+      mitre_tactic TEXT,
+      severity TEXT,
+      max_risk_score INTEGER,
+      alert_count INTEGER,
+      status TEXT DEFAULT 'open'
+    )
+    """)
 
-conn.commit()
+    # Ensure incident_id column exists on alerts (SQLite doesn't support IF NOT EXISTS for columns)
+    try:
+        cur.execute("ALTER TABLE alerts ADD COLUMN incident_id INTEGER")
+    except Exception:
+        pass
+
+    conn.commit()
 
 
-alerts = pd.read_sql_query("""
-    SELECT id, timestamp, source, severity, title, description,
-           COALESCE(mitre_technique, '') AS mitre_technique,
-           COALESCE(mitre_tactic, '') AS mitre_tactic,
-           COALESCE(correlated, 0) AS correlated,
-           COALESCE(risk_score, 0) AS risk_score,
-           COALESCE(risk_factors, '') AS risk_factors
-    FROM alerts
-    ORDER BY risk_score DESC, id DESC
-""", conn)
+if API_BASE_URL:
+    headers = {"Authorization": f"Bearer {get_api_key()}"}
+    try:
+        alert_response = httpx.get(f"{API_BASE_URL}/api/v1/alerts", headers=headers, timeout=10)
+        alert_response.raise_for_status()
+        alerts = pd.DataFrame(alert_response.json()["items"])
 
-incidents = pd.read_sql_query("""
-    SELECT id, created_at, source, mitre_tactic,
-           COALESCE(max_risk_score, 0) AS max_risk_score,
-           COALESCE(alert_count, 0) AS alert_count,
-           COALESCE(status, 'open') AS status
-    FROM incidents
-    ORDER BY max_risk_score DESC, id DESC
-""", conn)
+        incident_response = httpx.get(f"{API_BASE_URL}/api/v1/incidents", headers=headers, timeout=10)
+        incident_response.raise_for_status()
+        incidents = pd.DataFrame(incident_response.json()["items"])
+
+        st.caption("Data source: FastAPI")
+    except (httpx.HTTPError, KeyError) as exc:
+        st.warning(f"API unavailable: {exc}")
+        if DB.exists():
+            conn = sqlite3.connect(DB)
+            alerts = pd.read_sql_query("""
+                SELECT id, timestamp, source, severity, title, description,
+                       COALESCE(mitre_technique, '') AS mitre_technique,
+                       COALESCE(mitre_tactic, '') AS mitre_tactic,
+                       COALESCE(correlated, 0) AS correlated,
+                       COALESCE(risk_score, 0) AS risk_score,
+                       COALESCE(risk_factors, '') AS risk_factors
+                FROM alerts WHERE organization_id=?
+                ORDER BY risk_score DESC, id DESC
+            """, conn, params=(ORGANIZATION_ID,))
+            incidents = pd.read_sql_query("SELECT * FROM incidents WHERE organization_id=?", conn, params=(ORGANIZATION_ID,))
+        else:
+            st.error("No API or local database is available.")
+            st.stop()
+else:
+    alerts = pd.read_sql_query("""
+        SELECT id, timestamp, source, severity, title, description,
+               COALESCE(mitre_technique, '') AS mitre_technique,
+               COALESCE(mitre_tactic, '') AS mitre_tactic,
+               COALESCE(correlated, 0) AS correlated,
+               COALESCE(risk_score, 0) AS risk_score,
+               COALESCE(risk_factors, '') AS risk_factors
+        FROM alerts WHERE organization_id=?
+        ORDER BY risk_score DESC, id DESC
+    """, conn, params=(ORGANIZATION_ID,))
+    incidents = pd.read_sql_query("SELECT * FROM incidents WHERE organization_id=?", conn, params=(ORGANIZATION_ID,))
 
 
 # KPIs

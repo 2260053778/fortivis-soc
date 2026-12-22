@@ -1,9 +1,15 @@
-
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
-DB = Path(__file__).resolve().parents[1] / "db" / "soc.db"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from config.settings import get_database_path, get_organization_id
+
+DB = get_database_path()
+ORGANIZATION_ID = get_organization_id()
 
 SEVERITY_BASE = {
     "CRITICAL": 90,
@@ -67,7 +73,8 @@ def main():
     cur.execute("""
         SELECT id, severity, correlated, mitre_tactic, mitre_technique, title, description
         FROM alerts
-    """)
+        WHERE organization_id = ?
+    """, (ORGANIZATION_ID,))
     rows = cur.fetchall()
 
     updates = []
@@ -75,7 +82,10 @@ def main():
         risk_score, risk_factors = score_one(r)
         updates.append((risk_score, risk_factors, r[0]))
 
-    cur.executemany("UPDATE alerts SET risk_score=?, risk_factors=? WHERE id=?", updates)
+    cur.executemany(
+        "UPDATE alerts SET risk_score=?, risk_factors=? WHERE id=? AND organization_id=?",
+        [(risk_score, factors, alert_id, ORGANIZATION_ID) for risk_score, factors, alert_id in updates],
+    )
     conn.commit()
     conn.close()
 

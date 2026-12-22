@@ -1,8 +1,14 @@
-
 import sqlite3
+import sys
 from pathlib import Path
 
-DB = Path(__file__).resolve().parents[1] / "db" / "soc.db"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from config.settings import get_database_path, get_organization_id
+
+DB = get_database_path()
+ORGANIZATION_ID = get_organization_id()
 
 SAMPLE_ALERTS = [
     ("2026-01-08 09:10", "Suricata", "CRITICAL", "Malware Traffic", "Known malware C2 communication", 1, "T1071", "Command and Control"),
@@ -14,9 +20,9 @@ SAMPLE_ALERTS = [
 def main():
     conn = sqlite3.connect(DB)
     conn.executemany("""
-        INSERT INTO alerts (timestamp, source, severity, title, description, correlated, mitre_technique, mitre_tactic)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, SAMPLE_ALERTS)
+        INSERT INTO alerts (organization_id, timestamp, source, severity, title, description, correlated, mitre_technique, mitre_tactic)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, [(ORGANIZATION_ID, *alert) for alert in SAMPLE_ALERTS])
     conn.commit()
     conn.close()
     print("✅ Seeded alerts.")
