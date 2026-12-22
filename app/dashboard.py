@@ -164,4 +164,5 @@ if len(filtered) > 0:
 else:
     st.info("No alerts match current filters.")
 
-conn.close()
+if conn is not None:
+    conn.close()
